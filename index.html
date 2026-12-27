@@ -28,6 +28,8 @@ nav{position:fixed;bottom:0;inset-inline:0;display:grid;grid-template-columns:re
 nav button{font-size:.68rem;padding:10px 2px}
 .logo{margin:0;padding:26px 18px;border-radius:24px;border:1px solid #c9a22766;background:radial-gradient(ellipse at 50% 0,#4a3a18 0,#1a1712 45%,#0b0b0b 100%);box-shadow:0 14px 34px #000c,inset 0 1px 0 #ffe9a855}
 .logo img{display:block;width:100%;filter:drop-shadow(0 10px 14px #000b) drop-shadow(0 0 14px #ffc80033)}
+#rep{display:none}
+@media print{:root{color-scheme:light;padding:0}body{background:#fff;color:#000}main,nav{display:none}#rep{display:block;padding:8px;font-size:12px}#rep table{width:100%;border-collapse:collapse;margin:6px 0 14px}#rep td,#rep th{border:1px solid #999;padding:3px 6px;text-align:right}#rep tr{break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -38,6 +40,7 @@ nav button{font-size:.68rem;padding:10px 2px}
 
 <div id="view"></div>
 </main>
+<div id="rep"></div>
 <nav id="nav"></nav>
 <script>
 const $=id=>document.getElementById(id),BR=["المركز الرئيسي","مركز الخامسة","مركز السابعة","مركز بورسعيد","مركز المنايف"],T={tire:"كاوتش",battery:"بطارية"};
@@ -88,8 +91,11 @@ function draw(){
    h=[["النهارده",day],["الأسبوع (من السبت)",week],["الشهر",month]].map(([name,from])=>{const a=d.sales.filter(x=>x.at>=from),bl=d.bal.filter(x=>x.at>=from);
     return `<h3>${name}</h3>`+card("<b>إجمالي المبيعات</b><small>"+a.length+" قطعة</small>",`<b>${tot(a)}</b>`)+Object.entries(PAY).map(([k,v])=>card(v,tot(of(k,a)))).join("")+card("الترصيص",money(sum(bl.map(x=>x.v))))
     +BR.map((n,c)=>{const m=a.filter(x=>x.b==c);return m.length?card(`${n}<small>${Object.entries(PAY).map(([k,v])=>v+": "+tot(of(k,m))).join("<br>")}</small>`,tot(m)):""}).join("")}).join("");
-   const g={};d.sales.forEach(x=>{const k=x.at+"-"+x.i,o=g[k]||(g[k]={...x,q:0,t:0});o.q++;o.t+=x.s});
-   h+="<h3>آخر المبيعات</h3>"+(Object.values(g).sort((a,b)=>b.at-a.at).slice(0,30).map(x=>card(`${x.q} × ${esc(d.p[x.i].n)}<small>${BR[x.b]}، ${PAY[x.pay||"cash"]}، ${new Date(x.at).toLocaleString("ar-EG")}</small>`,money(x.t))).join("")||"<small>لسه مفيش مبيعات</small>")+btn("قفل","lock");
+   const g=group(d.sales.filter(x=>ymd(x.at)==sel));
+   h=`<h3>سجل يوم معين</h3><input id="day" type="date" value="${sel}" style="width:100%">`+card(new Date(sel+"T12:00").toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long",year:"numeric"}),money(sum(g.map(x=>x.t))))
+   +(g.map(x=>card(`${x.q} × ${esc(d.p[x.i].n)}<small>الساعة ${clock(x.at)}، ${BR[x.b]}، ${PAY[x.pay||"cash"]}</small>`,money(x.t))).join("")||"<small>مفيش مبيعات في اليوم ده</small>")
+   +`<div class="row">${btn("طباعة اليوم","print:d","y")}${btn("طباعة الأسبوع","print:w","y")}${btn("طباعة الشهر","print:m","y")}</div><div class="row">${btn("تنزيل السجل (Excel)","csv","y")}</div><div class="row">${btn("حفظ نسخة احتياطية","backup")}${btn("استرجاع نسخة","restore")}</div><input id="file" type="file" accept=".json" hidden>`+h;
+   h+=btn("قفل","lock");
   }
  }
  $("view").innerHTML=h;
@@ -101,6 +107,29 @@ function sell(i){
  last={i,b,s,at,pay,q:qty};save();say("");draw();
 }
 function back(){d.p[last.i].q[last.b]+=last.q;d.sales=d.sales.filter(x=>x.at!==last.at)}
+const ymd=t=>{const x=new Date(t);return new Date(x-x.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const clock=t=>new Date(t).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"});
+let sel=ymd(Date.now());
+const group=a=>{const g={};a.forEach(x=>{const k=x.at+"-"+x.i,o=g[k]||(g[k]={...x,q:0,t:0});o.q++;o.t+=x.s});return Object.values(g).sort((a,b)=>b.at-a.at)};
+function download(name,text,type){const u=URL.createObjectURL(new Blob([text],{type})),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+function csv(){const day=t=>new Date(t).toLocaleDateString("ar-EG",{weekday:"long"}),q=v=>'"'+String(v).replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"';
+ const rows=group(d.sales).map(x=>[ymd(x.at),day(x.at),clock(x.at),BR[x.b],d.p[x.i].n,x.q,x.t,PAY[x.pay||"cash"]]).concat(d.bal.map(x=>[ymd(x.at),day(x.at),clock(x.at),BR[x.b],"ترصيص "+(x.n||""),x.q||0,x.v,""]));
+ return "\ufeff"+[["التاريخ","اليوم","الساعة","الفرع","الصنف","العدد","المبلغ","الدفع"],...rows].map(r=>r.map(q).join(",")).join("\r\n")}
+document.addEventListener("change",e=>{
+ if(e.target.id=="day"&&e.target.value){sel=e.target.value;draw()}
+ if(e.target.id=="file"&&e.target.files[0])e.target.files[0].text().then(t=>{try{const n=JSON.parse(t);if(!Array.isArray(n.p)||!Array.isArray(n.sales)||!Array.isArray(n.bal))throw 0;if(!confirm("النسخة دي هتستبدل البيانات الحالية. متأكد؟"))return;n.pin=d.pin;n.pinv=d.pinv;d=n;last=null;save();draw();say("تم استرجاع النسخة")}catch(x){say("الملف ده مش نسخة صحيحة")}});
+});
+function report(k){
+ const from=new Date(sel+"T00:00");if(k=="w")from.setDate(from.getDate()-(from.getDay()+1)%7);if(k=="m")from.setDate(1);
+ const to=new Date(from);if(k=="m")to.setMonth(to.getMonth()+1);else to.setDate(to.getDate()+(k=="w"?7:1));
+ const inR=x=>x.at>=from&&x.at<to,a=d.sales.filter(inR),bl=d.bal.filter(inR),tot=l=>money(sum(l.map(x=>x.s))),of=(m,l)=>l.filter(x=>(x.pay||"cash")==m),date=t=>new Date(t).toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"numeric"});
+ const row=(c,h)=>"<tr>"+c.map(v=>h?`<th>${v}</th>`:`<td>${v}</td>`).join("")+"</tr>",table=(head,rows)=>"<table>"+row(head,1)+rows.map(r=>row(r)).join("")+"</table>";
+ const P=Object.entries(PAY);
+ return `<h2>الصعيدي جروب</h2><b>تقرير ${k=="d"?"يوم "+date(from):k=="w"?"أسبوع من "+date(from):"شهر "+from.toLocaleDateString("ar-EG",{month:"long",year:"numeric"})}</b><h3>اللي اتباع</h3>`
+ +table(["اليوم والساعة","المركز","الصنف","العدد","الدفع","المبلغ"],group(a).reverse().map(x=>[date(x.at)+" "+clock(x.at),BR[x.b],esc(d.p[x.i].n),x.q,PAY[x.pay||"cash"],money(x.t)]))
+ +"<h3>كل مركز باع بكام</h3>"+table(["المركز","العدد",...P.map(e=>e[1]),"الإجمالي"],BR.map((n,c)=>{const m=a.filter(x=>x.b==c);return [n,m.length,...P.map(e=>tot(of(e[0],m))),tot(m)]}))
+ +"<h3>الإجمالي</h3>"+table(["البند","المبلغ"],[...P.map(e=>[e[1],tot(of(e[0],a))]),["<b>إجمالي المبيعات ("+a.length+" قطعة)</b>","<b>"+tot(a)+"</b>"],["الترصيص",money(sum(bl.map(x=>x.v)))]]);
+}
 const norm=t=>String(t).toLowerCase().replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[\/\-]/g," ");
 const match=t=>{const w=norm(t).split(/\s+/).filter(Boolean);return live().filter(([x])=>{const n=norm(T[x.c]+" "+x.n);return w.every(k=>n.includes(k))})};
 function sug(t){const m=match(t);return m.length?m.slice(0,8).map(([x,i])=>card(`${esc(x.n)}<small>${money(x.s)}، المتاح ${x.q[br()]}</small>`,btn("اختار","sel:"+i,picked===i?"y":""))).join(""):`<small>الصنف مش موجود. ضيفه من خانة الأصناف.</small>`}
@@ -108,6 +137,10 @@ let picked=null;
 document.addEventListener("input",e=>{if(e.target.id=="q"){picked=null;$("sug").innerHTML=sug(e.target.value)}});
 document.addEventListener("click",async e=>{
  const el=e.target.closest("[data-a]");if(!el)return;const[k,v]=el.dataset.a.split(":"),b=br();
+ if(k=="print"){$("rep").innerHTML=report(v);window.print();return}
+ if(k=="csv"){download("sales-"+ymd(Date.now())+".csv",csv(),"text/csv");return}
+ if(k=="backup"){const c={...d};delete c.pin;download("saidi-backup-"+ymd(Date.now())+".json",JSON.stringify(c),"application/json");return}
+ if(k=="restore"){$("file").click();return}
  if(k=="sel"){picked=+v;$("q").value=d.p[picked].n;$("sug").innerHTML=sug($("q").value);return}
  if(k=="sell"){let i=picked;if(i===null){const t=$("q").value.trim(),m=t?match(t):[];if(m.length!=1){say(m.length?"اختار الصنف من القائمة":"اكتب اسم الصنف");return}i=m[0][1]}
   const n=Math.floor(+$("qt").value);if(!(n>=1)){say("اكتب العدد");return}qty=n;pay=$("pay").value;amt=+$("amt").value;last=null;picked=null;sell(i);return}
