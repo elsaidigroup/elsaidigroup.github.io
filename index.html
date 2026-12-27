@@ -57,9 +57,8 @@ function draw(){
  $("nav").innerHTML=[["scan","البيع"],["items","الأصناف"],["sales","المبيعات"],["centers","الفروع"],["bal","الترصيص"],["own","المالك"]].map(t=>btn(t[1],"tab:"+t[0],tab==t[0]?"y":"")).join("");
  if(tab=="scan"){
   h="";
-  if(unknown)h=card(`كود جديد، اختار صنفه مرة واحدة<div class="row"><small>الكود: ${esc(unknown)}</small><select id="pick"><option value="">اختار الصنف…</option>${live().map(([x,i])=>`<option value="${i}">${esc(x.n)}</option>`).join("")}</select>${btn("اربط واخصم","link","y")}</div>`)+h;
-  h+=`<div class="row"><input id="code" placeholder="اكتب الكود"></div><div class="row"><label for="qt" style="flex:0 0 auto;align-self:center">العدد</label><input id="qt" type="number" inputmode="numeric" min="1" value="1">${btn("بيع","code","y")}</div>`;
-  if(last)h+=card(`تم خصم ${last.q}: ${esc(d.p[last.i].n)}<small>${BR[last.b]}، المتبقي ${d.p[last.i].q[last.b]}</small>`,money(last.s*last.q)+" "+btn("تراجع","undo")+" "+btn("الصنف غلط","wrong"));
+   h+=`<div class="row"><input id="q" autocomplete="off" placeholder="اكتب الاسم أو المقاس"></div><div id="sug">${sug("")}</div><div class="row"><label for="qt" style="flex:0 0 auto;align-self:center">العدد</label><input id="qt" type="number" inputmode="numeric" min="1" value="1">${btn("بيع","sell","y")}</div>`;
+  if(last)h+=card(`تم خصم ${last.q}: ${esc(d.p[last.i].n)}<small>${BR[last.b]}، المتبقي ${d.p[last.i].q[last.b]}</small>`,money(last.s*last.q)+" "+btn("تراجع","undo"));
   h+=card("مبيعات المركز اليوم",money(sum(today(d.sales).filter(s=>s.b==b).map(s=>s.s))));
  }
  if(tab=="items"){
@@ -96,16 +95,20 @@ function sell(i){
  last={i,b,s,at,code:cur,q:qty};save();say("");draw();
 }
 function back(){d.p[last.i].q[last.b]+=last.q;d.sales=d.sales.filter(x=>x.at!==last.at)}
-function found(code){cur=code;const i=d.map[code];if(i!=null&&!d.p[i].off)sell(i);else{unknown=code;draw()}}
+const norm=t=>String(t).toLowerCase().replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[\/\-]/g," ");
+const match=t=>{const w=norm(t).split(/\s+/).filter(Boolean);return live().filter(([x])=>{const n=norm(T[x.c]+" "+x.n);return w.every(k=>n.includes(k))})};
+function sug(t){const m=match(t);return m.length?m.slice(0,8).map(([x,i])=>card(`${esc(x.n)}<small>${money(x.s)}، المتاح ${x.q[br()]}</small>`,btn("اختار","sel:"+i,picked===i?"y":""))).join(""):`<small>الصنف مش موجود. ضيفه من خانة الأصناف.</small>`}
+let picked=null;
+document.addEventListener("input",e=>{if(e.target.id=="q"){picked=null;$("sug").innerHTML=sug(e.target.value)}});
 document.addEventListener("click",async e=>{
  const el=e.target.closest("[data-a]");if(!el)return;const[k,v]=el.dataset.a.split(":"),b=br();
- if(k=="code"){const c=$("code").value.trim(),n=Math.floor(+$("qt").value);if(!c){say("اكتب الكود");return}if(!(n>=1)){say("اكتب العدد");return}qty=n;unknown=null;last=null;found(c);return}
+ if(k=="sel"){picked=+v;$("q").value=d.p[picked].n;$("sug").innerHTML=sug($("q").value);return}
+ if(k=="sell"){let i=picked;if(i===null){const t=$("q").value.trim(),m=t?match(t):[];if(m.length!=1){say(m.length?"اختار الصنف من القائمة":"اكتب اسم الصنف");return}i=m[0][1]}
+  const n=Math.floor(+$("qt").value);if(!(n>=1)){say("اكتب العدد");return}qty=n;last=null;picked=null;sell(i);return}
  say("");
  if(k=="tab"){tab=v;unknown=null;auth=false}
  if(k=="lock")auth=false;
  if(k=="pin"){const x=$("pin").value.trim();if(x.length<4){say("4 أرقام على الأقل");return}if(!d.pin)d.pin=x;if(x!=d.pin){say("الرقم غلط");return}auth=true}
- if(k=="wrong"&&last){const c=last.code;back();delete d.map[c];qty=last.q;unknown=c;last=null}
- if(k=="link"){if($("pick").value===""){say("اختار الصنف الأول");return}const i=+$("pick").value;cur=unknown;d.map[unknown]=i;unknown=null;sell(i);return}
  if(k=="undo"&&last){back();last=null}
  if(k=="add")d.p[v].q[b]++;
  if(k=="del"){if(el.textContent!="أكد المسح"){el.textContent="أكد المسح";return}d.p[v].off=true}
