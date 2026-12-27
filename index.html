@@ -44,7 +44,8 @@ const $=id=>document.getElementById(id),BR=["المركز الرئيسي","مر�
 let d={p:[{n:"بريدجستون 205/55 R16",c:"tire",s:3400,q:[8,5,4,6,3]},{n:"ميشلان 195/65 R15",c:"tire",s:3100,q:[2,6,5,4,7]},{n:"فارتا 70 أمبير",c:"battery",s:3900,q:[4,3,2,5,1]},{n:"كلورايد 55 أمبير",c:"battery",s:2600,q:[7,3,6,2,4]}],map:{},sales:[],bal:[]};
 try{d=JSON.parse(localStorage.getItem("saidi2"))||d}catch(e){}
 if(d.pinv!==2){delete d.pin;d.pinv=2;try{localStorage.setItem("saidi2",JSON.stringify(d))}catch(e){}}
-let qty=1,cur="",auth=false,tab="scan",open=null,unknown=null,last=null,scanner=null;
+const PAY={cash:"نقدي",wallet:"محفظة إلكترونية",insta:"انستا باي"};
+let pay="cash",amt=0,qty=1,cur="",auth=false,tab="scan",open=null,unknown=null,last=null,scanner=null;
 const save=()=>{try{localStorage.setItem("saidi2",JSON.stringify(d))}catch(e){}};
 const esc=t=>String(t).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";"),money=n=>n.toLocaleString("ar-EG")+" ج.م",say=t=>$("msg").textContent=t;
 const br=()=>+$("br").value,sum=a=>a.reduce((t,x)=>t+x,0),today=a=>a.filter(x=>new Date(x.at).toDateString()==new Date().toDateString());
@@ -57,8 +58,8 @@ function draw(){
  $("nav").innerHTML=[["scan","البيع"],["items","الأصناف"],["sales","المبيعات"],["centers","الفروع"],["bal","الترصيص"],["own","المالك"]].map(t=>btn(t[1],"tab:"+t[0],tab==t[0]?"y":"")).join("");
  if(tab=="scan"){
   h="";
-   h+=`<div class="row"><input id="q" autocomplete="off" placeholder="اكتب الاسم أو المقاس"></div><div id="sug">${sug("")}</div><div class="row"><label for="qt" style="flex:0 0 auto;align-self:center">العدد</label><input id="qt" type="number" inputmode="numeric" min="1" value="1">${btn("بيع","sell","y")}</div>`;
-  if(last)h+=card(`تم خصم ${last.q}: ${esc(d.p[last.i].n)}<small>${BR[last.b]}، المتبقي ${d.p[last.i].q[last.b]}</small>`,money(last.s*last.q)+" "+btn("تراجع","undo"));
+   h+=`<div class="row"><input id="q" autocomplete="off" placeholder="اكتب الاسم أو المقاس"></div><div id="sug">${sug("")}</div><div class="row"><label for="qt" style="flex:0 0 auto;align-self:center">العدد</label><input id="qt" type="number" inputmode="numeric" min="1" value="1"></div><div class="row"><select id="pay">${Object.entries(PAY).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select><input id="amt" type="number" inputmode="numeric" placeholder="المبلغ المدفوع"></div><small>سيب المبلغ فاضي لو هو السعر × العدد</small><div class="row">${btn("بيع","sell","y")}</div>`;
+  if(last)h+=card(`تم خصم ${last.q}: ${esc(d.p[last.i].n)}<small>${BR[last.b]}، المتبقي ${d.p[last.i].q[last.b]}</small>`,PAY[last.pay]+" "+money(Math.round(last.s*last.q))+" "+btn("تراجع","undo"));
   h+=card("مبيعات المركز اليوم",money(sum(today(d.sales).filter(s=>s.b==b).map(s=>s.s))));
  }
  if(tab=="items"){
@@ -67,7 +68,7 @@ function draw(){
  }
  if(tab=="sales")h=BR.map((n,c)=>{if(c!=b)return "";
   const s=today(d.sales).filter(x=>x.b==c),count=k=>s.filter(x=>d.p[x.i].c==k).length;
-  return card(`<b>${n}</b><small>النهارده: كاوتش ${count("tire")}، بطاريات ${count("battery")}</small>`,`<b>${money(sum(s.map(x=>x.s)))}</b>`)+(s.length?s.slice().reverse().map(x=>card(`${esc(d.p[x.i].n)}<small>${new Date(x.at).toLocaleTimeString("ar-EG")}</small>`,money(x.s))).join(""):"<small>مفيش مبيعات النهارده</small>")}).join("");
+  return card(`<b>${n}</b><small>النهارده: كاوتش ${count("tire")}، بطاريات ${count("battery")}</small>`,`<b>${money(sum(s.map(x=>x.s)))}</b>`)+(s.length?s.slice().reverse().map(x=>card(`${esc(d.p[x.i].n)}<small>${PAY[x.pay||"cash"]}، ${new Date(x.at).toLocaleTimeString("ar-EG")}</small>`,money(x.s))).join(""):"<small>مفيش مبيعات النهارده</small>")}).join("");
  if(tab=="centers")h=BR.map((n,c)=>{
   const count=k=>sum(live().filter(e=>e[0].c==k).map(e=>e[0].q[c]));
   let s=card(`<b>${n}</b><small>كاوتش ${count("tire")}، بطاريات ${count("battery")}</small>`,btn(open==c?"إغلاق":"تفاصيل","open:"+c));
@@ -80,10 +81,15 @@ function draw(){
  if(tab=="own"){
   if(!auth)h=`<h3>${d.pin?"اكتب الرقم السري":"اعمل رقم سري للمالك (4 أرقام أو أكتر)"}</h3><div class="row"><input id="pin" type="password" inputmode="numeric" autocomplete="off">${btn("دخول","pin","y")}</div>`;
   else{
-   const now=new Date(),mon=d.sales.filter(x=>{const t=new Date(x.at);return t.getMonth()==now.getMonth()&&t.getFullYear()==now.getFullYear()}),tot=a=>money(sum(a.map(x=>x.s))),bal=a=>money(sum(a.map(x=>x.v)));
-   h=card("<b>مبيعات النهارده (كل المراكز)</b>",`<b>${tot(today(d.sales))}</b>`)+card("مبيعات الشهر",tot(mon))+card("ترصيص النهارده",bal(today(d.bal)))
-   +BR.map((n,c)=>{const s=today(d.sales).filter(x=>x.b==c);return card(`<b>${n}</b><small>${s.length} قطعة النهارده، الشهر ${tot(mon.filter(x=>x.b==c))}<br>ترصيص النهارده ${bal(today(d.bal).filter(x=>x.b==c))}</small>`,tot(s))}).join("")
-   +"<h3>آخر المبيعات</h3>"+(d.sales.slice(-20).reverse().map(x=>card(`${esc(d.p[x.i].n)}<small>${BR[x.b]}، ${new Date(x.at).toLocaleString("ar-EG")}</small>`,money(x.s))).join("")||"<small>لسه مفيش مبيعات</small>")+btn("قفل","lock");
+   const day=new Date();day.setHours(0,0,0,0);
+   const week=new Date(day);week.setDate(week.getDate()-(week.getDay()+1)%7);
+   const month=new Date(day);month.setDate(1);
+   const tot=a=>money(sum(a.map(x=>x.s))),of=(k,a)=>a.filter(x=>(x.pay||"cash")==k);
+   h=[["النهارده",day],["الأسبوع (من السبت)",week],["الشهر",month]].map(([name,from])=>{const a=d.sales.filter(x=>x.at>=from),bl=d.bal.filter(x=>x.at>=from);
+    return `<h3>${name}</h3>`+card("<b>إجمالي المبيعات</b><small>"+a.length+" قطعة</small>",`<b>${tot(a)}</b>`)+Object.entries(PAY).map(([k,v])=>card(v,tot(of(k,a)))).join("")+card("الترصيص",money(sum(bl.map(x=>x.v))))
+    +BR.map((n,c)=>{const m=a.filter(x=>x.b==c);return m.length?card(`${n}<small>${Object.entries(PAY).map(([k,v])=>v+": "+tot(of(k,m))).join("<br>")}</small>`,tot(m)):""}).join("")}).join("");
+   const g={};d.sales.forEach(x=>{const k=x.at+"-"+x.i,o=g[k]||(g[k]={...x,q:0,t:0});o.q++;o.t+=x.s});
+   h+="<h3>آخر المبيعات</h3>"+(Object.values(g).sort((a,b)=>b.at-a.at).slice(0,30).map(x=>card(`${x.q} × ${esc(d.p[x.i].n)}<small>${BR[x.b]}، ${PAY[x.pay||"cash"]}، ${new Date(x.at).toLocaleString("ar-EG")}</small>`,money(x.t))).join("")||"<small>لسه مفيش مبيعات</small>")+btn("قفل","lock");
   }
  }
  $("view").innerHTML=h;
@@ -91,8 +97,8 @@ function draw(){
 function sell(i){
  const b=br(),have=d.p[i].q[b];
  if(have<qty){say(have?"المتاح "+have+" بس في المركز ده":"الصنف خلص في المركز ده");draw();return}
- d.p[i].q[b]-=qty;const at=Date.now(),s=d.p[i].s;for(let n=0;n<qty;n++)d.sales.push({i,b,s,at,code:cur});
- last={i,b,s,at,code:cur,q:qty};save();say("");draw();
+ d.p[i].q[b]-=qty;const at=Date.now(),total=amt>0?Math.round(amt):d.p[i].s*qty,each=Math.floor(total/qty),s=total/qty;for(let n=0;n<qty;n++)d.sales.push({i,b,at,pay,s:n?each:total-each*(qty-1)});
+ last={i,b,s,at,pay,q:qty};save();say("");draw();
 }
 function back(){d.p[last.i].q[last.b]+=last.q;d.sales=d.sales.filter(x=>x.at!==last.at)}
 const norm=t=>String(t).toLowerCase().replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[\/\-]/g," ");
@@ -104,7 +110,7 @@ document.addEventListener("click",async e=>{
  const el=e.target.closest("[data-a]");if(!el)return;const[k,v]=el.dataset.a.split(":"),b=br();
  if(k=="sel"){picked=+v;$("q").value=d.p[picked].n;$("sug").innerHTML=sug($("q").value);return}
  if(k=="sell"){let i=picked;if(i===null){const t=$("q").value.trim(),m=t?match(t):[];if(m.length!=1){say(m.length?"اختار الصنف من القائمة":"اكتب اسم الصنف");return}i=m[0][1]}
-  const n=Math.floor(+$("qt").value);if(!(n>=1)){say("اكتب العدد");return}qty=n;last=null;picked=null;sell(i);return}
+  const n=Math.floor(+$("qt").value);if(!(n>=1)){say("اكتب العدد");return}qty=n;pay=$("pay").value;amt=+$("amt").value;last=null;picked=null;sell(i);return}
  say("");
  if(k=="tab"){tab=v;unknown=null;auth=false}
  if(k=="lock")auth=false;
