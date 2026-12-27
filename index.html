@@ -48,7 +48,7 @@ let d={p:[{n:"بريدجستون 205/55 R16",c:"tire",s:3400,q:[8,5,4,6,3]},{n:"
 try{d=JSON.parse(localStorage.getItem("saidi2"))||d}catch(e){}
 if(d.pinv!==2){delete d.pin;d.pinv=2;try{localStorage.setItem("saidi2",JSON.stringify(d))}catch(e){}}
 const PAY={cash:"نقدي",wallet:"محفظة إلكترونية",insta:"انستا باي"};
-let pay="cash",amt=0,qty=1,cur="",auth=false,tab="scan",open=null,unknown=null,last=null,scanner=null;
+let pay="cash",amt=0,qty=1,cur="",adm=false,auth=false,tab="scan",open=null,unknown=null,last=null,scanner=null;
 const save=()=>{try{localStorage.setItem("saidi2",JSON.stringify(d))}catch(e){}};
 const esc=t=>String(t).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";"),money=n=>n.toLocaleString("ar-EG")+" ج.م",say=t=>$("msg").textContent=t;
 const br=()=>+$("br").value,sum=a=>a.reduce((t,x)=>t+x,0),today=a=>a.filter(x=>new Date(x.at).toDateString()==new Date().toDateString());
@@ -66,8 +66,9 @@ function draw(){
   h+=card("مبيعات المركز اليوم",money(sum(today(d.sales).filter(s=>s.b==b).map(s=>s.s))));
  }
  if(tab=="items"){
-  h=live().map(([x,i])=>card(`${esc(x.n)}<small>${T[x.c]}، ${money(x.s)}، العدد ${x.q[b]}</small>`,btn("+1","add:"+i)+" "+btn("مسح","del:"+i),x.q[b]<=3?"low":"")).join("");
-  h+=`<h3>صنف جديد</h3><div class="row"><input id="nn" placeholder="الاسم والمقاس"><select id="nc" style="flex:0 0 35%"><option value="tire">كاوتش</option><option value="battery">بطارية</option></select></div><div class="row"><input id="ns" type="number" placeholder="السعر"><input id="nq" type="number" placeholder="العدد">${btn("إضافة","new","y")}</div>`;
+  h=live().map(([x,i])=>card(`${esc(x.n)}<small>${T[x.c]}، ${money(x.s)}، العدد ${x.q[b]}</small>`,adm?btn("أضف","add:"+i)+" "+btn("مسح","del:"+i):"",x.q[b]<=3?"low":"")).join("");
+  if(!adm)h=`<div class="row"><input id="apin" type="password" inputmode="numeric" autocomplete="off" placeholder="رقم المالك للإضافة">${btn("دخول","adm","y")}</div>`+h;
+  else h=`<div class="row"><input id="aq" type="number" inputmode="numeric" min="1" placeholder="العدد اللي هتضيفه، وبعدين دوس أضف"></div>`+h+`<h3>صنف جديد</h3><div class="row"><input id="nn" placeholder="الاسم والمقاس"><select id="nc" style="flex:0 0 35%"><option value="tire">كاوتش</option><option value="battery">بطارية</option></select></div><div class="row"><input id="ns" type="number" placeholder="السعر"><input id="nq" type="number" placeholder="العدد">${btn("إضافة","new","y")}</div>`;
  }
  if(tab=="sales")h=BR.map((n,c)=>{if(c!=b)return "";
   const s=today(d.sales).filter(x=>x.b==c),count=k=>s.filter(x=>d.p[x.i].c==k).length;
@@ -145,11 +146,13 @@ document.addEventListener("click",async e=>{
  if(k=="sell"){let i=picked;if(i===null){const t=$("q").value.trim(),m=t?match(t):[];if(m.length!=1){say(m.length?"اختار الصنف من القائمة":"اكتب اسم الصنف");return}i=m[0][1]}
   const n=Math.floor(+$("qt").value);if(!(n>=1)){say("اكتب العدد");return}qty=n;pay=$("pay").value;amt=+$("amt").value;last=null;picked=null;sell(i);return}
  say("");
- if(k=="tab"){tab=v;unknown=null;auth=false}
+ if(k=="tab"){adm=false;tab=v;unknown=null;auth=false}
  if(k=="lock")auth=false;
  if(k=="pin"){const x=$("pin").value.trim();if(x.length<4){say("4 أرقام على الأقل");return}if(!d.pin)d.pin=x;if(x!=d.pin){say("الرقم غلط");return}auth=true}
  if(k=="undo"&&last){back();last=null}
- if(k=="add")d.p[v].q[b]++;
+ if(k=="adm"){const x=$("apin").value.trim();if(!d.pin){say("اعمل الرقم السري الأول من خانة المالك");return}if(x!==d.pin){say("الرقم غلط");return}adm=true}
+ if((k=="add"||k=="del"||k=="new")&&!adm)return;
+ if(k=="add"){const n=Math.floor(+$("aq").value);if(!(n>=1)){say("اكتب العدد الأول");return}d.p[v].q[b]+=n;say("اتضاف "+n+" على "+d.p[v].n)}
  if(k=="del"){if(el.textContent!="أكد المسح"){el.textContent="أكد المسح";return}d.p[v].off=true}
  if(k=="open")open=open==v?null:+v;
  if(k=="new"){const n=$("nn").value.trim(),s=+$("ns").value,q=+$("nq").value;if(!n||!(s>0)||!(q>=0)){say("اكتب الاسم والسعر والعدد");return}d.p.push({n,s,c:$("nc").value,q:BR.map((_,c)=>c==b?Math.floor(q):0)})}
